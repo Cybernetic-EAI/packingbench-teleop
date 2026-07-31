@@ -37,10 +37,22 @@ their tutorial rather than this repository.
 
 ## Install
 
+You need **Isaac Sim 5.1** available to whichever Python runs the collector.
+Either use a standalone install:
+
 ```bash
 git clone git@github.com:Cybernetic-EAI/packingbench-teleop.git
 cd packingbench-teleop
 /path/to/isaac-sim/python.sh -m pip install -r requirements.txt
+```
+
+or install Isaac Sim into a virtual environment (Python 3.11 for Isaac Sim 5.1):
+
+```bash
+python3.11 -m venv env
+env/bin/pip install "isaacsim[all,extscache]==5.1.0" \
+    --extra-index-url https://pypi.nvidia.com
+env/bin/pip install -r requirements.txt
 ```
 
 Do not install `numpy` yourself — Isaac Sim pins its own version (1.26 on Isaac
@@ -115,6 +127,19 @@ PYTHONUNBUFFERED=1 /path/to/isaac-sim/python.sh \
 PYTHONUNBUFFERED=1 /path/to/isaac-sim/python.sh \
     teleop_collect_openarm_packingbench.py --task pack_1_close_i1
 ```
+
+By default this opens an **Isaac Sim window on this machine**. On a headless or
+remote box, stream the viewport instead:
+
+```bash
+PYTHONUNBUFFERED=1 /path/to/isaac-sim/python.sh \
+    teleop_collect_openarm_packingbench.py --task 1 --display streaming
+```
+
+`--display streaming` runs Isaac Sim headless and serves a **WebRTC stream on
+port 49100**; connect an Isaac Sim WebRTC client to view it. If the streaming
+experience file cannot be located automatically, pass it with
+`--streaming-experience /path/to/isaacsim.exp.full.streaming.kit`.
 
 | # | instance | objects |
 |---|---|---|

@@ -71,7 +71,20 @@ parser.add_argument("--record-video", action="store_true")
 parser.add_argument("--video-output-dir",
                     default=os.environ.get("PACKINGBENCH_RECORDINGS", "./teleop_recordings"))
 parser.add_argument("--video-resolution", default="1280x720")
-parser.add_argument("--headless", action="store_true", help="Deprecated; streaming mode is always headless")
+parser.add_argument(
+    "--display",
+    choices=("gui", "streaming"),
+    default="gui",
+    help="How to view the simulation. 'gui' opens an Isaac Sim window on this "
+         "machine (default). 'streaming' runs headless and serves a WebRTC "
+         "stream on port 49100, for driving a remote or headless box.",
+)
+parser.add_argument(
+    "--streaming-experience",
+    default=None,
+    help="Path to the Isaac Sim streaming .kit experience file. Only needed "
+         "with --display streaming when it cannot be located automatically.",
+)
 parser.add_argument("--record-fps", type=float, default=30.0, help="Dataset label/playback FPS: stamps the mp4 (-r) and metadata only. Capture is EVERY physics step regardless of this value; this just sets how the video is timed. 30 => ~real-time playback (matches ~27-30 fps wall teleop, no 2x speedup); 60 => 2x-fast video. Must stay equal to the mp4 encode rate for GR00T image/proprio alignment.")
 parser.add_argument("--camera-width", type=int, default=640, help="Recording camera width")
 parser.add_argument("--camera-height", type=int, default=360, help="Recording camera height")
@@ -525,16 +538,57 @@ DATASET_RECORD_WARMUP_FRAMES = 15  # let render products recover after world.res
 
 
 debug_log(f"Debug log path: {DEBUG_LOG_PATH}")
-USE_STREAMING_MODE = True  # False = GUI mode, True = headless streaming mode
+USE_STREAMING_MODE = args.display == "streaming"
 ENABLE_QUEST_IK = True  # False = keep robot at current target; buttons still work
 
 mode_name = "streaming" if USE_STREAMING_MODE else "GUI"
 debug_log(f"[1/4] Starting Isaac Sim in {mode_name} mode...")
-from isaacsim import SimulationApp
+try:
+    import isaacsim  # noqa: F401
+    from isaacsim import SimulationApp
+except ImportError as exc:
+    raise SystemExit(
+        "Isaac Sim is required but was not found in this Python environment.\n"
+        "\n"
+        "Run the collector with Isaac Sim's own interpreter:\n"
+        "    /path/to/isaac-sim/python.sh teleop_collect_openarm_packingbench.py --task 1\n"
+        "\n"
+        "or install Isaac Sim into a virtual environment (Python 3.11 for 5.1):\n"
+        "    python3.11 -m venv env\n"
+        '    env/bin/pip install "isaacsim[all,extscache]==5.1.0" \\\n'
+        "        --extra-index-url https://pypi.nvidia.com\n"
+        "    env/bin/pip install -r requirements.txt\n"
+        f"\n(import failed: {exc})"
+    ) from exc
+
+
+def _find_streaming_experience() -> str:
+    """Locate the WebRTC streaming .kit experience.
+
+    Isaac Sim can be a standalone install (/opt/isaac-sim/apps/...) or a pip
+    package inside a venv, where the apps live next to the isaacsim package.
+    """
+    if args.streaming_experience:
+        return args.streaming_experience
+    name = "isaacsim.exp.full.streaming.kit"
+    roots = [Path(isaacsim.__file__).resolve().parent, Path("/opt/isaac-sim")]
+    for root in roots:
+        for candidate in (root / "apps" / name, root / name):
+            if candidate.exists():
+                return str(candidate)
+        for candidate in root.rglob(name):
+            return str(candidate)
+    raise SystemExit(
+        f"Could not find the streaming experience '{name}'.\n"
+        "Pass its path explicitly with --streaming-experience, or use the "
+        "default --display gui."
+    )
+
+
 if USE_STREAMING_MODE:
     simulation_app = SimulationApp(
         {"headless": True, "width": 1280, "height": 720},
-        experience="/opt/isaac-sim/apps/isaacsim.exp.full.streaming.kit",
+        experience=_find_streaming_experience(),
     )
 else:
     simulation_app = SimulationApp({"headless": False, "width": 1280, "height": 720})
