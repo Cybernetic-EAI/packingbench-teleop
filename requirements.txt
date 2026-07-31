@@ -1,0 +1,25 @@
+# Install into the Python that ships with Isaac Sim, e.g.
+#     /path/to/isaac-sim/python.sh -m pip install -r requirements.txt
+#
+# numpy is intentionally NOT listed: Isaac Sim pins its own version (1.26 on
+# Isaac Sim 5.1) and installing another one breaks the simulator.
+
+# OpenArm's own IK solver and robot model, installed from source rather than
+# vendored. openarm_mujoco also ships the MuJoCo model (MJCF + meshes) that the
+# solver loads. Both are Apache-2.0, (c) Enactic, Inc.
+openarm_control @ git+https://github.com/enactic/openarm_control.git
+openarm_mujoco @ git+https://github.com/enactic/openarm_mujoco.git
+
+# Solver dependencies. MuJoCo is used purely for kinematics here -- Isaac Sim
+# owns all physics and rendering.
+mujoco==3.9.0
+mink==1.1.0
+qpsolvers==4.11.0
+daqp==0.7.2
+
+# Asset download (scripts/download_assets.py)
+huggingface_hub[cli]>=0.30
+
+# Raw -> LeRobot conversion (convert_openarm_to_groot.py). ffmpeg must also be
+# available on PATH for video encoding.
+pyarrow>=14

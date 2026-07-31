@@ -1,0 +1,13 @@
+PackingBench teleoperation
+Copyright 2026 Cybernetic Labs
+
+The Quest controller pose transform in teleop_collect_openarm_packingbench.py is
+adapted from OpenArm's dora-openarm-vr teleoperation workflow by Enactic, Inc.
+(https://github.com/enactic/openarm), licensed under the Apache License,
+Version 2.0. See https://docs.openarm.dev/tutorial/data-collection-vr
+
+OpenArm's openarm_control (IK solver) and openarm_mujoco (robot model) are
+installed from upstream as dependencies; they are not redistributed here.
+
+The Meta Quest teleoperation APK referenced in the README is distributed by the
+OpenArm project and is not included in or redistributed by this repository.

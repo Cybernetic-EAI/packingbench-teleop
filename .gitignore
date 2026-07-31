@@ -1,0 +1,8 @@
+assets/
+openarm_packingbench_dataset_1/
+teleop_recordings/
+*_groot_lerobot/
+_tmp_recording_episode_*/
+debug.log
+__pycache__/
+*.pyc
