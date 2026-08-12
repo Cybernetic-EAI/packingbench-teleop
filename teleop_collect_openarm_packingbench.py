@@ -1851,6 +1851,11 @@ try:
         frame_type_right="site",
         frame_left="left_ee_control_point",
         frame_type_left="site",
+        # openarm_control grew origin_frame args after this script was
+        # written; setup_from_args reads them unconditionally, so pass
+        # upstream's own defaults (config._DEFAULT_ORIGIN_FRAME*).
+        origin_frame="arm_origin",
+        origin_frame_type="site",
     ))
     openarm_ik = Kinematics(
         ik_setup,
