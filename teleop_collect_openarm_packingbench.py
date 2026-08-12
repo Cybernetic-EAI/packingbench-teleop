@@ -2213,10 +2213,25 @@ def _phase(name: str, t0: float) -> float:
     return t1
 
 
+# OPENARM_LOOP_CAP_HZ: hold the sim loop at a fixed rate (python-side
+# sleep; the kit runLoops rate limiter does not engage for a manually
+# driven update loop). Purpose: keep the served frame rate strictly
+# below the viewer's drain rate so its jitter/display buffer cannot
+# accumulate stale frames.
+_LOOP_CAP_HZ = float(os.environ.get("OPENARM_LOOP_CAP_HZ", "0") or 0)
+_loop_budget = (1.0 / _LOOP_CAP_HZ) if _LOOP_CAP_HZ > 0 else 0.0
+_loop_next = time.perf_counter()
+
 try:
     _fps_window_start = time.time()
     _fps_window_frame = 0
     while simulation_app.is_running():
+        if _loop_budget > 0.0:
+            _now_cap = time.perf_counter()
+            if _now_cap < _loop_next:
+                time.sleep(_loop_next - _now_cap)
+            _loop_next = max(_loop_next + _loop_budget,
+                             time.perf_counter() - _loop_budget)
         frame_counter += 1
         # Periodic loop-rate report: the wall fps here is the number that sets
         # the human->sim speed ratio (60 / wall_fps).
