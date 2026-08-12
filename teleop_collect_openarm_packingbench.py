@@ -225,6 +225,10 @@ class JsonUdpReceiver:
         self._buf_size = int(buf_size)
         self._lock = threading.Lock()
         self._latest = None
+        # perf_counter stamp of when the newest datagram arrived —
+        # (now - latest_arrival) at apply time is the server-side pose
+        # staleness, immune to client/server clock skew.
+        self.latest_arrival = 0.0
         self._running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
@@ -256,6 +260,7 @@ class JsonUdpReceiver:
                             if last is not None:
                                 with self._lock:
                                     self._latest = last
+                                    self.latest_arrival = time.perf_counter()
                         except TimeoutError:
                             pass
                         except Exception:
@@ -2041,6 +2046,7 @@ class _AsyncIkWorker:
         self._lock = threading.Lock()
         self._input = None
         self._result = None
+        self.result_stamp = 0.0
         self.solves = 0
         self._running = True
         self._thread = threading.Thread(
@@ -2083,6 +2089,7 @@ class _AsyncIkWorker:
                 arr = np.asarray(result, dtype=np.float64)
                 with self._lock:
                     self._result = arr
+                    self.result_stamp = time.perf_counter()
                     self.solves += 1
 
 
@@ -2103,6 +2110,101 @@ _ik_worker = None
 if os.environ.get("OPENARM_IK_ASYNC", "0") == "1":
     _ik_worker = _AsyncIkWorker(openarm_ik)
     debug_log("ASYNC IK worker active — sim loop no longer blocks on solve")
+
+# OPENARM_LATENCY_CLOCK=1: burn a live millisecond counter into the app
+# window (composited into the WebRTC capture). Film the stream next to
+# a local clock to measure true glass-to-glass latency.
+_clock_label = None
+if os.environ.get("OPENARM_LATENCY_CLOCK", "0") == "1":
+    try:
+        import omni.ui as _ui
+        _clock_win = _ui.Window(
+            "latency_clock", width=300, height=80,
+            position_x=8, position_y=8,
+        )
+        with _clock_win.frame:
+            _clock_label = _ui.Label(
+                "", style={"font_size": 48, "color": 0xFF00FF00})
+        debug_log("LATENCY CLOCK overlay active")
+    except Exception as _exc:  # noqa: BLE001
+        debug_log(f"WARNING: latency clock unavailable: {_exc}")
+
+# OPENARM_MJPEG_BYPASS=1: serve the streamed viewport as MJPEG on
+# tcp/8790 — no jitter buffer, no frames in flight, newest frame only.
+# The decisive A/B against Isaac's WebRTC path: same content, same
+# network, minimal buffering. Costs a per-tick GPU->host readback +
+# JPEG encode in the sim loop (measured as phase "mjpeg").
+_mjpeg_state = None
+if os.environ.get("OPENARM_MJPEG_BYPASS", "0") == "1":
+    import io as _io
+    from http.server import (
+        BaseHTTPRequestHandler as _BHRH,
+        ThreadingHTTPServer as _THS,
+    )
+    from PIL import Image as _PILImage
+
+    _mjpeg_state = {"jpeg": None, "version": 0, "lock": threading.Lock(),
+                    "ann": None}
+    try:
+        _bypass_ann = rep.AnnotatorRegistry.get_annotator("rgb")
+        _bypass_ann.attach([main_viewport.render_product_path])
+        _mjpeg_state["ann"] = _bypass_ann
+    except Exception as _exc:  # noqa: BLE001
+        debug_log(f"WARNING: MJPEG bypass annotator failed: {_exc}")
+        _mjpeg_state = None
+
+    def _mjpeg_capture_tick():
+        ann = _mjpeg_state["ann"]
+        data = ann.get_data()
+        if data is None or getattr(data, "size", 0) == 0:
+            return
+        buf = _io.BytesIO()
+        _PILImage.fromarray(data[..., :3]).save(buf, "JPEG", quality=70)
+        with _mjpeg_state["lock"]:
+            _mjpeg_state["jpeg"] = buf.getvalue()
+            _mjpeg_state["version"] += 1
+
+    class _MjpegHandler(_BHRH):
+        def log_message(self, *_a):  # noqa: A003
+            return
+
+        def do_GET(self):  # noqa: N802
+            if self.path not in ("/", "/stream"):
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            last_v = -1
+            try:
+                while True:
+                    with _mjpeg_state["lock"]:
+                        v = _mjpeg_state["version"]
+                        jpeg = (_mjpeg_state["jpeg"]
+                                if v != last_v else None)
+                    if jpeg is None:
+                        time.sleep(0.005)
+                        continue
+                    last_v = v
+                    self.wfile.write(b"--frame\r\n")
+                    self.wfile.write(b"Content-Type: image/jpeg\r\n")
+                    self.wfile.write(
+                        f"Content-Length: {len(jpeg)}\r\n\r\n".encode())
+                    self.wfile.write(jpeg)
+                    self.wfile.write(b"\r\n")
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+    if _mjpeg_state is not None:
+        _mjpeg_srv = _THS(("0.0.0.0", 8790), _MjpegHandler)
+        _mjpeg_srv.daemon_threads = True
+        threading.Thread(
+            target=_mjpeg_srv.serve_forever, daemon=True,
+            name="mjpeg-bypass").start()
+        debug_log("MJPEG BYPASS serving on tcp/8790 (/stream)")
 
 
 def _phase(name: str, t0: float) -> float:
@@ -2139,8 +2241,15 @@ try:
                 f"{'ENABLED' if _last_recording_state else 'DISABLED'} "
                 f"(recording={_last_recording_state})"
             )
+        if _clock_label is not None:
+            _clock_label.text = (
+                f"{(time.perf_counter() * 1000.0) % 100000.0:07.1f}")
         _t = time.perf_counter() if _PHASE_TIMING else 0.0
         msg = receiver.latest()
+        if msg is not None and _PHASE_TIMING:
+            _phase_acc["pose_age_ms"] = _phase_acc.get(
+                "pose_age_ms", 0.0) + (
+                time.perf_counter() - receiver.latest_arrival)
         if msg is not None:
             last_msg_time = time.time()
             try:
@@ -2195,6 +2304,10 @@ try:
                             map_trigger_to_gripper(msg["lt"], "left") if "lt" in msg else None,
                         )
                     result = _ik_worker.latest()
+                    if result is not None and _PHASE_TIMING:
+                        _phase_acc["ik_result_age_ms"] = _phase_acc.get(
+                            "ik_result_age_ms", 0.0) + (
+                            time.perf_counter() - _ik_worker.result_stamp)
                     if result is not None:
                         ik_success_counter += 1
                         result = np.asarray(result, dtype=np.float64)
@@ -2266,6 +2379,13 @@ try:
         check_box_latches()
         if _PHASE_TIMING:
             _t = _phase("latches", _t)
+        if _mjpeg_state is not None:
+            try:
+                _mjpeg_capture_tick()
+            except Exception as exc:  # noqa: BLE001
+                debug_log(f"WARNING: mjpeg capture failed: {exc}")
+            if _PHASE_TIMING:
+                _t = _phase("mjpeg", _t)
         if args.record_video:
             capture_video_frame()
         try:
