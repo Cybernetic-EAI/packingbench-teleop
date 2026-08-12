@@ -597,6 +597,17 @@ if USE_STREAMING_MODE:
     _stream_extra = [
         "--/app/livestream/allowResize=true",
         "--/app/window/drawMouse=False",
+        # Verbose NVST negotiation logging (default "silence" hides
+        # every ICE/media failure).
+        "--/app/livestream/logLevel=info",
+        # Pin media to ONE UDP port instead of roulette across
+        # 47998-48020 — a single firewall rule then covers it.
+        "--/app/livestream/fixedHostPort=47998",
+        # A graceful client quit otherwise exits the whole kit app
+        # (nvcf quitOnSessionEnded defaults true); with a long-lived
+        # collector we want the sim to survive viewer restarts.
+        "--/app/livestream/nvcf/quitOnSessionEnded=false",
+        "--/app/livestream/nvcf/sessionResumeTimeoutSeconds=30",
     ]
     _public_ip = os.environ.get("OPENARM_STREAM_PUBLIC_IP", "")
     if _public_ip:
