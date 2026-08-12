@@ -614,6 +614,10 @@ if USE_STREAMING_MODE:
         _stream_extra.append(
             f"--/app/livestream/publicEndpointAddress={_public_ip}"
         )
+    # Space-separated extra kit args for streaming experiments, e.g.
+    # OPENARM_STREAM_EXTRA_ARGS="--/app/asyncRendering=true"
+    _stream_extra += os.environ.get(
+        "OPENARM_STREAM_EXTRA_ARGS", "").split()
     # Stream window size == encoder input size == RTX cost per frame.
     # 1280x720 halved the teleop loop (27 -> 14 fps) on the A5000 once
     # a client attached; smaller default buys the loop back. Override
