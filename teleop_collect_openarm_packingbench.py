@@ -614,8 +614,14 @@ if USE_STREAMING_MODE:
         _stream_extra.append(
             f"--/app/livestream/publicEndpointAddress={_public_ip}"
         )
+    # Stream window size == encoder input size == RTX cost per frame.
+    # 1280x720 halved the teleop loop (27 -> 14 fps) on the A5000 once
+    # a client attached; smaller default buys the loop back. Override
+    # with OPENARM_STREAM_WIDTH/HEIGHT.
+    _sw = int(os.environ.get("OPENARM_STREAM_WIDTH", "960"))
+    _sh = int(os.environ.get("OPENARM_STREAM_HEIGHT", "540"))
     simulation_app = SimulationApp(
-        {"headless": True, "width": 1280, "height": 720,
+        {"headless": True, "width": _sw, "height": _sh,
          "extra_args": _stream_extra},
         experience=_find_streaming_experience(),
     )
