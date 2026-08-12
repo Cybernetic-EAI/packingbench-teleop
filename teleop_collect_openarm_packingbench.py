@@ -608,6 +608,11 @@ if USE_STREAMING_MODE:
         # collector we want the sim to survive viewer restarts.
         "--/app/livestream/nvcf/quitOnSessionEnded=false",
         "--/app/livestream/nvcf/sessionResumeTimeoutSeconds=30",
+        # Bind the kit HTTP service (which exposes /v1/streaming/* incl.
+        # the unauthenticated endsession kill-switch) to localhost only.
+        # The STUN provisioner posts to 127.0.0.1; the WebRTC client
+        # signals on tcp/49100 and never needs 8011 from outside.
+        "--/exts/omni.services.transport.server.http/host=127.0.0.1",
     ]
     _public_ip = os.environ.get("OPENARM_STREAM_PUBLIC_IP", "")
     if _public_ip:
@@ -1862,6 +1867,35 @@ class RawDatasetRecorder:
 
 debug_log("[2.5/4] Setting up dataset cameras...")
 dataset_cameras, dataset_render_products = setup_dataset_cameras(stage)
+
+# OPENARM_IDLE_CAMERA_GATING=1: stop rendering the extra dataset camera
+# products while NOT recording (the front camera shares the teleop
+# viewport and always renders). Rendering — not just readback — is what
+# the extra products cost per tick. The temporal-accumulation resync on
+# re-enable (the reason this was previously rejected) lands inside the
+# recorder's discarded warmup frames, so recorded data is unaffected.
+# Annotators stay attached throughout (detach/attach cycles leaked
+# memory in older Isaac versions); only hydra updates toggle.
+_CAM_GATING = os.environ.get("OPENARM_IDLE_CAMERA_GATING", "0") == "1"
+_gated_products = [
+    rp for rp in dataset_render_products.values() if rp is not None
+]
+
+
+def _set_dataset_cameras_enabled(enabled: bool) -> None:
+    for _rp in _gated_products:
+        try:
+            _rp.hydra_texture.set_updates_enabled(enabled)
+        except Exception as _exc:  # noqa: BLE001
+            debug_log(f"WARNING: camera gating failed: {_exc}")
+
+
+if _CAM_GATING and _gated_products:
+    _set_dataset_cameras_enabled(False)
+    debug_log(
+        f"IDLE CAMERA GATING active: {len(_gated_products)} dataset "
+        f"render products disabled until recording starts"
+    )
 for _ in range(10):
     world.step(render=True)
     simulation_app.update()
@@ -1987,6 +2021,23 @@ debug_log("[4/4] Quest teleoperation active! Close the Isaac window or Ctrl-C to
 if args.record_video:
     start_video_recording()
 
+# OPENARM_PHASE_TIMING=1: decompose the tick into phases and log rolling
+# means every 300 frames. The decomposed path replaces
+# world.step(render=True) with world.step(render=False) +
+# simulation_app.update() — one physics step + ONE render pass, same as
+# the combined call (the historical double-render bug was an EXTRA
+# update on top of render=True).
+_PHASE_TIMING = os.environ.get("OPENARM_PHASE_TIMING", "0") == "1"
+_phase_acc: dict = {}
+_last_recording_state = False
+
+
+def _phase(name: str, t0: float) -> float:
+    t1 = time.perf_counter()
+    _phase_acc[name] = _phase_acc.get(name, 0.0) + (t1 - t0)
+    return t1
+
+
 try:
     _fps_window_start = time.time()
     _fps_window_frame = 0
@@ -1998,8 +2049,24 @@ try:
             _now = time.time()
             _fps = (frame_counter - _fps_window_frame) / max(_now - _fps_window_start, 1e-6)
             debug_log(f"LOOP FPS: {_fps:.1f} (frames {_fps_window_frame}..{frame_counter})")
+            if _PHASE_TIMING and _phase_acc:
+                _n = 300.0
+                debug_log("PHASE ms/frame: " + "  ".join(
+                    f"{k}={v * 1000.0 / _n:.1f}"
+                    for k, v in sorted(_phase_acc.items(),
+                                       key=lambda kv: -kv[1])))
+                _phase_acc.clear()
             _fps_window_start = _now
             _fps_window_frame = frame_counter
+        if _CAM_GATING and recorder.recording != _last_recording_state:
+            _last_recording_state = recorder.recording
+            _set_dataset_cameras_enabled(_last_recording_state)
+            debug_log(
+                f"CAMERA GATING: dataset renders "
+                f"{'ENABLED' if _last_recording_state else 'DISABLED'} "
+                f"(recording={_last_recording_state})"
+            )
+        _t = time.perf_counter() if _PHASE_TIMING else 0.0
         msg = receiver.latest()
         if msg is not None:
             last_msg_time = time.time()
@@ -2077,6 +2144,8 @@ try:
             except Exception as exc:
                 debug_log(f"  WARNING: bad Quest/openarm_control IK update: {exc}")
 
+        if _PHASE_TIMING:
+            _t = _phase("recv_ik", _t)
         apply_targets(robot, target[:robot.num_dof])
         try:
             recorder.pre_step()
@@ -2086,14 +2155,25 @@ try:
         # product once, and pumps the Kit app. The historical extra
         # simulation_app.update() here rendered ALL products a SECOND time
         # per loop (no physics in between) -- it halved the loop rate.
-        world.step(render=True)
+        if _PHASE_TIMING:
+            _t = _phase("apply_prestep", _t)
+            world.step(render=False)   # physics only
+            _t = _phase("physics", _t)
+            simulation_app.update()    # ONE render pass + encode submit
+            _t = _phase("render_encode", _t)
+        else:
+            world.step(render=True)
         check_box_latches()
+        if _PHASE_TIMING:
+            _t = _phase("latches", _t)
         if args.record_video:
             capture_video_frame()
         try:
             recorder.maybe_record_frame(frame_counter, msg, last_active)
         except Exception as exc:
             debug_log(f"WARNING: recorder frame failed: {exc}")
+        if _PHASE_TIMING:
+            _phase("record_readback", _t)
 
 finally:
     debug_log("Shutting down")
