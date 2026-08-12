@@ -586,8 +586,26 @@ def _find_streaming_experience() -> str:
 
 
 if USE_STREAMING_MODE:
+    # Remote-client hardening (needed when the WebRTC client is on a
+    # different network; without these a remote client shows a grey
+    # frame and the session dies with "nvstPushStreamData timeout"):
+    #  - allowResize: 5.x clients request the stream at their own
+    #    window size; refusing the resize kills the media session.
+    #  - publicEndpointAddress: advertised in SDP candidates so the
+    #    client sends UDP media to this host instead of 127.0.0.1.
+    #    Set OPENARM_STREAM_PUBLIC_IP to this machine's public IP.
+    _stream_extra = [
+        "--/app/livestream/allowResize=true",
+        "--/app/window/drawMouse=False",
+    ]
+    _public_ip = os.environ.get("OPENARM_STREAM_PUBLIC_IP", "")
+    if _public_ip:
+        _stream_extra.append(
+            f"--/app/livestream/publicEndpointAddress={_public_ip}"
+        )
     simulation_app = SimulationApp(
-        {"headless": True, "width": 1280, "height": 720},
+        {"headless": True, "width": 1280, "height": 720,
+         "extra_args": _stream_extra},
         experience=_find_streaming_experience(),
     )
 else:
