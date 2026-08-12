@@ -2025,6 +2025,67 @@ debug_log("[4/4] Quest teleoperation active! Close the Isaac window or Ctrl-C to
 if args.record_video:
     start_video_recording()
 
+class _AsyncIkWorker:
+    """Runs openarm_control IK in a background thread so the sim loop
+    never blocks on the ~26 ms solve (measured at max_iters=10).
+
+    Latest-value slots on both sides — no queues: the newest controller
+    target overwrites the pending input, and the sim loop consumes the
+    newest completed joint solution. The worker owns the ik object
+    exclusively after construction (set_target/solve are not
+    thread-safe), so the main loop must only call submit()/latest().
+    """
+
+    def __init__(self, ik) -> None:
+        self._ik = ik
+        self._lock = threading.Lock()
+        self._input = None
+        self._result = None
+        self.solves = 0
+        self._running = True
+        self._thread = threading.Thread(
+            target=self._loop, daemon=True, name="ik-worker")
+        self._thread.start()
+
+    def submit(self, pose_right, pose_left, grip_right, grip_left):
+        with self._lock:
+            self._input = (pose_right, pose_left, grip_right, grip_left)
+
+    def latest(self):
+        with self._lock:
+            return None if self._result is None else self._result.copy()
+
+    def stop(self):
+        self._running = False
+
+    def _loop(self):
+        while self._running:
+            with self._lock:
+                inp, self._input = self._input, None
+            if inp is None:
+                time.sleep(0.002)
+                continue
+            pose_right, pose_left, grip_right, grip_left = inp
+            try:
+                if pose_right is not None:
+                    self._ik.set_target("right", pose_right)
+                if pose_left is not None:
+                    self._ik.set_target("left", pose_left)
+                if grip_right is not None:
+                    self._ik.set_gripper("right", grip_right)
+                if grip_left is not None:
+                    self._ik.set_gripper("left", grip_left)
+                result = self._ik.solve()
+            except Exception as exc:  # noqa: BLE001
+                debug_log(f"WARNING: async IK solve failed: {exc}")
+                continue
+            if result is not None:
+                arr = np.asarray(result, dtype=np.float64)
+                with self._lock:
+                    self._result = arr
+                    self.solves += 1
+
+
 # OPENARM_PHASE_TIMING=1: decompose the tick into phases and log rolling
 # means every 300 frames. The decomposed path replaces
 # world.step(render=True) with world.step(render=False) +
@@ -2034,6 +2095,14 @@ if args.record_video:
 _PHASE_TIMING = os.environ.get("OPENARM_PHASE_TIMING", "0") == "1"
 _phase_acc: dict = {}
 _last_recording_state = False
+
+# OPENARM_IK_ASYNC=1: solve IK in a background thread (see
+# _AsyncIkWorker). After construction the worker owns openarm_ik;
+# the sim loop only calls submit()/latest().
+_ik_worker = None
+if os.environ.get("OPENARM_IK_ASYNC", "0") == "1":
+    _ik_worker = _AsyncIkWorker(openarm_ik)
+    debug_log("ASYNC IK worker active — sim loop no longer blocks on solve")
 
 
 def _phase(name: str, t0: float) -> float:
@@ -2100,17 +2169,44 @@ try:
 
                 # Match Dora: do not continuously sync IK from simulator state.
                 # The IK backend maintains its own MuJoCo/OpenArm state.
-                if right_active:
-                    openarm_ik.set_target("right", pose_right.astype(np.float32))
-                if left_active:
-                    openarm_ik.set_target("left", pose_left.astype(np.float32))
+                # (async mode: the worker owns openarm_ik — targets go
+                # through _ik_worker.submit() below instead)
+                if _ik_worker is None:
+                    if right_active:
+                        openarm_ik.set_target("right", pose_right.astype(np.float32))
+                    if left_active:
+                        openarm_ik.set_target("left", pose_left.astype(np.float32))
 
-                if "rt" in msg:
-                    openarm_ik.set_gripper("right", map_trigger_to_gripper(msg["rt"], "right"))
-                if "lt" in msg:
-                    openarm_ik.set_gripper("left", map_trigger_to_gripper(msg["lt"], "left"))
+                if _ik_worker is None:
+                    if "rt" in msg:
+                        openarm_ik.set_gripper("right", map_trigger_to_gripper(msg["rt"], "right"))
+                    if "lt" in msg:
+                        openarm_ik.set_gripper("left", map_trigger_to_gripper(msg["lt"], "left"))
 
-                if ENABLE_QUEST_IK and openarm_ik.ready() and (right_active or left_active):
+                if _ik_worker is not None:
+                    # Async path: hand the newest targets to the worker
+                    # and consume its newest completed solution — the
+                    # sim loop never waits on the ~26 ms solve.
+                    if ENABLE_QUEST_IK and (right_active or left_active):
+                        _ik_worker.submit(
+                            pose_right.astype(np.float32) if right_active else None,
+                            pose_left.astype(np.float32) if left_active else None,
+                            map_trigger_to_gripper(msg["rt"], "right") if "rt" in msg else None,
+                            map_trigger_to_gripper(msg["lt"], "left") if "lt" in msg else None,
+                        )
+                    result = _ik_worker.latest()
+                    if result is not None:
+                        ik_success_counter += 1
+                        result = np.asarray(result, dtype=np.float64)
+                        right = result[:8]
+                        left = result[8:16]
+                        if right_active:
+                            target[RIGHT_ARM_INDICES] = right[:7]
+                        if left_active:
+                            target[LEFT_ARM_INDICES] = left[:7]
+                        target[RIGHT_GRIPPER_INDICES] = logical_gripper_to_isaac(1, right[7])
+                        target[LEFT_GRIPPER_INDICES] = logical_gripper_to_isaac(0, left[7])
+                elif ENABLE_QUEST_IK and openarm_ik.ready() and (right_active or left_active):
                     result = openarm_ik.solve()
                     if result is not None:
                         ik_success_counter += 1
