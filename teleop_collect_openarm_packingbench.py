@@ -1932,7 +1932,11 @@ try:
     ))
     openarm_ik = Kinematics(
         ik_setup,
-        IKParams(max_iters=10, dt=0.1, damping=0.1, posture_cost=0.01, lm_damping=0.01),
+        # Measured 26 ms/tick at max_iters=10 — the largest single cost
+        # in the teleop loop. Warm-started solves usually converge in
+        # 2-3 iterations; OPENARM_IK_MAX_ITERS tunes the cap.
+        IKParams(max_iters=int(os.environ.get("OPENARM_IK_MAX_ITERS", "10")),
+                 dt=0.1, damping=0.1, posture_cost=0.01, lm_damping=0.01),
     )
     debug_log("  OpenArm official IK ready")
     debug_log(f"  IK XML: {ik_xml}")
