@@ -82,3 +82,13 @@ both arms share expert identity. The human-round1 numbers stay in E3 only.
 - Failures of the scripted expert itself (interventions coded
   operator_precaution because the expert never reached the goal) are counted
   and disclosed; they do not enter training data.
+
+## Amendment a-e2-1 (pre-run, disclosed)
+
+The 30-episode CORR collection yielded 5 triaged policy_error corrections
+(target ≥6; 15 failures but only 6 summons — the same low recall E1
+measured, seen live). Summon semantics stay untouched; the episode budget is
+extended: supplementary batches of 12 episodes, same checkpoint, band, and
+protocol, until ≥6 policy_error corrections exist, hard cap 54 total
+episodes. If the cap is hit below 6, E2/E3 proceed with what exists and the
+shortfall is disclosed in the results.
