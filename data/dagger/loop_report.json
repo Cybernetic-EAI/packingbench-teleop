@@ -1,0 +1,71 @@
+[
+  {
+    "run": "data/dagger/round1",
+    "episodes": 12,
+    "rollout_episodes": 12,
+    "cell_hours": 0.0634,
+    "success_rate": 0.833,
+    "interventions": 8,
+    "interventions_per_cell_hour": 126.13,
+    "interventions_by_reason": {
+      "policy_error": 6,
+      "environment_fault": 0,
+      "operator_precaution": 2,
+      "hardware_fault": 0
+    },
+    "takeover_duration_s": {
+      "mean": 13.43,
+      "median": 11.65
+    },
+    "gate_precision": null,
+    "gate_recall_proxy": 0.0,
+    "silent_failures": 2,
+    "failures": 2
+  },
+  {
+    "run": "data/dagger/eval_r0",
+    "episodes": 12,
+    "rollout_episodes": 12,
+    "cell_hours": 0.0547,
+    "success_rate": 0.5,
+    "interventions": 0,
+    "interventions_per_cell_hour": 0.0,
+    "interventions_by_reason": {
+      "policy_error": 0,
+      "environment_fault": 0,
+      "operator_precaution": 0,
+      "hardware_fault": 0
+    },
+    "takeover_duration_s": {
+      "mean": null,
+      "median": null
+    },
+    "gate_precision": null,
+    "gate_recall_proxy": 0.167,
+    "silent_failures": 5,
+    "failures": 6
+  },
+  {
+    "run": "data/dagger/eval_r1",
+    "episodes": 12,
+    "rollout_episodes": 12,
+    "cell_hours": 0.0421,
+    "success_rate": 0.75,
+    "interventions": 0,
+    "interventions_per_cell_hour": 0.0,
+    "interventions_by_reason": {
+      "policy_error": 0,
+      "environment_fault": 0,
+      "operator_precaution": 0,
+      "hardware_fault": 0
+    },
+    "takeover_duration_s": {
+      "mean": null,
+      "median": null
+    },
+    "gate_precision": null,
+    "gate_recall_proxy": 0.333,
+    "silent_failures": 2,
+    "failures": 3
+  }
+]
