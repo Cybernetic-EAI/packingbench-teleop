@@ -1,0 +1,85 @@
+{
+  "prereg": "dagger/PREREG_shadow_ablation_r2.md",
+  "exec_horizon": 25,
+  "patience": 2,
+  "runs": [
+    "data/dagger/eval_r0",
+    "data/dagger/eval_r1"
+  ],
+  "per_checkpoint": {
+    "outputs/dagger_r0/checkpoints/last/pretrained_model": {
+      "label": "outputs/dagger_r0/checkpoints/last/pretrained_model",
+      "episodes": 12,
+      "failures": 6,
+      "summoned_episodes": 2,
+      "precision": 1.0,
+      "recall": 0.3333333333333333,
+      "false_summons_per_cell_hour_on_successes": 0.0,
+      "silent_failure_rate": 0.4,
+      "median_warning_s_on_failures": 5.833333333333332,
+      "random_trigger_baseline": {
+        "n_permutations": 10000,
+        "precision_mean": 0.4995,
+        "precision_p95": 1.0,
+        "empirical_precision_percentile": 77.64999999999999
+      }
+    },
+    "outputs/dagger_r1/checkpoints/last/pretrained_model": {
+      "label": "outputs/dagger_r1/checkpoints/last/pretrained_model",
+      "episodes": 12,
+      "failures": 3,
+      "summoned_episodes": 1,
+      "precision": 1.0,
+      "recall": 0.3333333333333333,
+      "false_summons_per_cell_hour_on_successes": 0.0,
+      "silent_failure_rate": 0.18181818181818182,
+      "median_warning_s_on_failures": 2.5,
+      "random_trigger_baseline": {
+        "n_permutations": 10000,
+        "precision_mean": 0.2534,
+        "precision_p95": 1.0,
+        "empirical_precision_percentile": 74.66000000000001
+      }
+    }
+  },
+  "pooled_calibrated": {
+    "label": "pooled, per-checkpoint thresholds",
+    "episodes": 24,
+    "failures": 9,
+    "summoned_episodes": 3,
+    "precision": 1.0,
+    "recall": 0.3333333333333333,
+    "false_summons_per_cell_hour_on_successes": 0.0,
+    "silent_failure_rate": 0.2857142857142857,
+    "median_warning_s_on_failures": 3.333333333333332,
+    "random_trigger_baseline": {
+      "n_permutations": 10000,
+      "precision_mean": 0.3740333333333333,
+      "precision_p95": 0.6666666666666666,
+      "empirical_precision_percentile": 96.06
+    }
+  },
+  "fixed_global_threshold": {
+    "value": 3.906963348388672,
+    "n_calib_scores": 352,
+    "label": "pooled fixed q95",
+    "episodes": 24,
+    "failures": 9,
+    "summoned_episodes": 3,
+    "precision": 1.0,
+    "recall": 0.3333333333333333,
+    "false_summons_per_cell_hour_on_successes": 0.0,
+    "silent_failure_rate": 0.2857142857142857,
+    "median_warning_s_on_failures": 3.333333333333332,
+    "random_trigger_baseline": {
+      "n_permutations": 10000,
+      "precision_mean": 0.3740333333333333,
+      "precision_p95": 0.6666666666666666,
+      "empirical_precision_percentile": 96.06
+    }
+  },
+  "decision": {
+    "rule": "precision > random-trigger p95 AND recall >= 0.5 (pooled)",
+    "informative": false
+  }
+}
