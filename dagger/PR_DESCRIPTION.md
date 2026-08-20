@@ -38,6 +38,28 @@ No-regression: in-band 4/7 (r1) → 7/7 (r2) — PASS. Intervention pressure:
 round-1 human 8/12 episodes; round-2 scripted 9 interventions (6 policy_error)
 over 42 episodes.
 
+## E4 — multi-signal shadow gate (CLOSED: crosses the bar E1 failed)
+
+Follow-up to E1's recall problem, fully offline (no new rollouts): adds two
+kinematic signals computed from already-recorded traces — **stall** (windowed
+joint motion below the q01 of successful calibration episodes, patience 3)
+and **track** (commanded-vs-actual joint error above q99, patience 3) — OR'd
+with the live disagreement rule. Prereg
+`dagger/PREREG_multisignal_gate_e4.md` committed before any eval trace was
+touched; evaluated once over all five shadow eval runs (60 episodes,
+14 failures).
+
+**The multi-signal gate is *informative* by the same preregistered rule E1
+failed**: precision 0.615 > random-trigger p95 0.385 (99.9th percentile),
+recall 0.571 ≥ 0.5. Disagreement-only on the same 60 episodes stays
+uninformative (recall 0.429). Adding stall raised precision AND recall
+(8/14 vs 6/14 failures caught, zero extra false summons — all 3 stall-first
+summons were real failures) and more than doubled median warning time
+(8.3 s → 18.3 s). Honest remainders: the preregistered secondary rule
+("recall gain ≥ 0.15") missed by one catch (gain 0.143 = 2 failures; the bar
+needed 2.1 — not claimed), and the track signal never fired (dead at q99;
+reported as such).
+
 ## Also in this branch
 
 - `dagger/shadow_gate_analysis.py`, `dagger/e2_e3_verdict.py`,
