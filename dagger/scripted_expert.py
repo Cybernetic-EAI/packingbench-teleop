@@ -67,12 +67,23 @@ class ScriptedPusher:
         self._ee_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "right_ee_control_point")
         self.reset()
 
+    # Execution fix (amendment a-e2-2): the virtual EE marker used to march at
+    # STEP per tick regardless of whether the slew-limited real arm followed,
+    # so sweeps completed "virtually" without real contact (1/190 from-scratch
+    # successes on the held-out band). The marker now advances only while the
+    # real EE is within TRACK_TOL, and a real arm that stops making progress
+    # for STUCK_TICKS lifts clear and replans instead of pressing forever.
+    TRACK_TOL = 0.05    # m: max virtual-vs-real EE divergence before holding
+    STUCK_TICKS = 45    # ticks (1.5 s) without real-EE motion -> lift + replan
+
     def reset(self):
         self._ee = None
         self._grip = GRIP_CLOSED
         self._plan = []
         self._replans = 0
         self.finished = False
+        self._last_real = None
+        self._still = 0
         import openarm_mujoco.v2 as v2
         _seed_home_targets(self.ik, os.environ.get("OPENARM_MJCF") or v2.openarm_cell_xml())
 
@@ -133,6 +144,20 @@ class ScriptedPusher:
         if self.env.success():
             self.finished = True
             self._plan = [_wp(np.array([*self._ee[:2], TRAVEL_Z]))]
+
+        real = self._to_rel(self.env.data.site_xpos[self._ee_id])
+        if self._last_real is not None and np.linalg.norm(real - self._last_real) < 0.002:
+            self._still += 1
+        else:
+            self._still = 0
+        self._last_real = real.copy()
+        if self._still >= self.STUCK_TICKS and not self.finished:
+            # real arm pinned (e.g. fist resting on the puck): lift clear from
+            # where the arm actually is, then replan the sweep.
+            self._still = 0
+            self._ee = real.copy()
+            self._plan = [_wp(_clamp(np.array([real[0], real[1], TRAVEL_Z])), GRIP_OPEN)]
+
         if not self._plan:
             if self.finished:
                 return None
@@ -141,7 +166,9 @@ class ScriptedPusher:
         delta = way["p"] - self._ee
         n = np.linalg.norm(delta)
         self._grip = way["grip"]
-        if n < WP_TOL:
+        if np.linalg.norm(real - self._ee) > self.TRACK_TOL:
+            pass  # hold the current virtual target until the real arm catches up
+        elif n < WP_TOL:
             self._plan.pop(0)
         else:
             self._ee = self._ee + (delta / n) * min(STEP, n)

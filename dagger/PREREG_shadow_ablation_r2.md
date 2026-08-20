@@ -92,3 +92,21 @@ extended: supplementary batches of 12 episodes, same checkpoint, band, and
 protocol, until ≥6 policy_error corrections exist, hard cap 54 total
 episodes. If the cap is hit below 6, E2/E3 proceed with what exists and the
 shortfall is disclosed in the results.
+
+## Amendment a-e2-2 (pre-CLEAN-collection, disclosed)
+
+The scripted expert could not collect from-scratch demos on the held-out
+band: 1/190 attempts succeeded. Diagnosed (probes on record in the session):
+the virtual EE marker advanced at STEP per tick regardless of the
+slew-limited real arm, so sweeps completed virtually without real contact,
+and when the marker was gated on tracking, the fist pinned the puck 1.8 cm
+short of the goal radius forever. Fix in scripted_expert.py: (1) the marker
+advances only while the real EE is within TRACK_TOL=5 cm, (2) a real arm
+that stops moving for 1.5 s lifts clear and replans. From-scratch success
+1/190 → 9/10 on the held-out band.
+
+Directionality disclosed: CORR corrections were collected with the UNFIXED
+expert; CLEAN demos are collected with the FIXED (more competent) expert.
+The asymmetry favors the CLEAN arm, i.e. biases AGAINST the corrections
+hypothesis — a CORR win survives it; a CORR loss is partially attributable
+to expert quality and will be reported with that caveat.
