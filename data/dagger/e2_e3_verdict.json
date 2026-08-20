@@ -1,0 +1,119 @@
+{
+  "prereg": "dagger/PREREG_shadow_ablation_r2.md",
+  "per_run": {
+    "r0": {
+      "episodes": 12,
+      "success_total": 6,
+      "held_out": {
+        "n": 5,
+        "success": 1
+      },
+      "in_band": {
+        "n": 7,
+        "success": 5
+      },
+      "lower_half": {
+        "n": 7,
+        "success": 3
+      }
+    },
+    "r1": {
+      "episodes": 12,
+      "success_total": 9,
+      "held_out": {
+        "n": 5,
+        "success": 5
+      },
+      "in_band": {
+        "n": 7,
+        "success": 4
+      },
+      "lower_half": {
+        "n": 7,
+        "success": 7
+      }
+    },
+    "ablA_corrections": {
+      "episodes": 12,
+      "success_total": 11,
+      "held_out": {
+        "n": 5,
+        "success": 5
+      },
+      "in_band": {
+        "n": 7,
+        "success": 6
+      },
+      "lower_half": {
+        "n": 7,
+        "success": 7
+      }
+    },
+    "ablB_clean": {
+      "episodes": 12,
+      "success_total": 8,
+      "held_out": {
+        "n": 5,
+        "success": 3
+      },
+      "in_band": {
+        "n": 7,
+        "success": 5
+      },
+      "lower_half": {
+        "n": 7,
+        "success": 5
+      }
+    },
+    "r2": {
+      "episodes": 12,
+      "success_total": 12,
+      "held_out": {
+        "n": 5,
+        "success": 5
+      },
+      "in_band": {
+        "n": 7,
+        "success": 7
+      },
+      "lower_half": {
+        "n": 7,
+        "success": 7
+      }
+    }
+  },
+  "grid_note": "prereg described the grid as 6 held-out / 6 in-band; the fixed grid actually spans y=-0.16..+0.03 continuously with 5 poses inside the strict collection band (y<-0.08). Primary readout uses the strict band; the midpoint split (7/5) is reported as a robustness check.",
+  "E2": {
+    "primary_readout": "strict held-out-band success (5 poses, y<-0.08)",
+    "corrections_held_out": "5/5",
+    "clean_held_out": "3/5",
+    "robustness_lower_half": {
+      "corrections": "7/7",
+      "clean": "5/7"
+    },
+    "corrections_all": "11/12",
+    "clean_all": "8/12",
+    "frames_added": {
+      "corrections": 2265,
+      "clean": 2272
+    },
+    "corr_wins_primary": true,
+    "tie_primary": false,
+    "caveat": "a-e2-2: CLEAN used the fixed (more competent) expert \u2014 bias against CORR"
+  },
+  "E3": {
+    "curve_success_rate": {
+      "r0": "6/12",
+      "r1": "9/12",
+      "r2": "12/12"
+    },
+    "no_regression_rule": "r2 in-band >= r1 in-band - 1",
+    "r1_in_band": "4/7",
+    "r2_in_band": "7/7",
+    "no_regression_pass": true,
+    "intervention_pressure": {
+      "round1_human": "8 interventions / 12 held-out episodes (on record)",
+      "round2_scripted": "9 interventions (6 policy_error) / 42 held-out episodes (batches A+B)"
+    }
+  }
+}

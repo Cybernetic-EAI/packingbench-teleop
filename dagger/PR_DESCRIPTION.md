@@ -17,18 +17,26 @@ preregistered rule the gate is **not yet "informative"** — it almost never
 cries wolf but misses most held-out-band failures. Recall is the axis to buy
 (multi-signal gate: OOD + stall + progress are the roadmap here).
 
-## E2 — corrections vs frame-matched clean demos (numbers pending closeout)
+## E2 — corrections vs frame-matched clean demos (CLOSED: corrections win)
 
 Both arms: smolvla_base + 4000 steps; base demos ∪ 2,265 correction frames
 (6 scripted-expert takeovers) vs base demos ∪ 2,272 clean-demo frames.
-Primary readout: success on the 6 held-out-band grid poses.
-Disclosed caveat (a-e2-2): the clean arm used the *fixed* scripted expert —
-bias runs against the corrections hypothesis.
 
-## E3 — round-2 convergence + no-regression (numbers pending closeout)
+**Corrections 5/5 vs clean 3/5 on the strict held-out band** (7/7 vs 5/7 on
+the grid's lower half — split-robust), 11/12 vs 8/12 over the full grid, at
+matched added frames. This is the empirical content of the "corrections beat
+more demos" claim, and it survived a disclosed bias AGAINST it (a-e2-2: the
+clean arm's demos came from the *fixed*, more competent scripted expert).
+Grid note: the prereg described the grid as 6/6 held-out/in-band; it actually
+has 5 poses inside the strict collection band — both splits reported.
 
-r0 0.50 → r1 0.75 → r2 (new) on the fixed 12-pose grid; no-regression rule:
-r2 in-band ≥ r1 in-band − 1.
+## E3 — round-2 convergence + no-regression (CLOSED: 12/12)
+
+**Success curve on the fixed 12-pose grid: 6/12 → 9/12 → 12/12**
+(r0 → r1 → r2), including the +0.03 pose nothing else ever solved.
+No-regression: in-band 4/7 (r1) → 7/7 (r2) — PASS. Intervention pressure:
+round-1 human 8/12 episodes; round-2 scripted 9 interventions (6 policy_error)
+over 42 episodes.
 
 ## Also in this branch
 

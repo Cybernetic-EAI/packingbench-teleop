@@ -11,7 +11,13 @@ import argparse
 import json
 from pathlib import Path
 
-HELD_OUT_Y = -0.055  # grid midpoint: 6 poses below (held-out band side), 6 above
+# Strict held-out COLLECTION band edge (corrections/demos were gathered at
+# y in [-0.16, -0.08]) — 5 grid poses fall below it. The prereg described the
+# grid as "6 held-out, 6 in-band", which is not how the fixed grid is actually
+# laid out (it spans -0.16..+0.03 continuously); disclosed in the output, and
+# the midpoint split is reported as a robustness check.
+HELD_OUT_Y = -0.08
+MIDPOINT_Y = -0.055
 
 EVALS = {
     "r0": "data/dagger/eval_r0",
@@ -35,11 +41,13 @@ def per_band(run_dir: Path, poses: list) -> dict:
         rows.append({"y": pose["puck_y"], "success": bool(meta["success"])})
     held = [r for r in rows if r["y"] < HELD_OUT_Y]
     inb = [r for r in rows if r["y"] >= HELD_OUT_Y]
+    lower = [r for r in rows if r["y"] < MIDPOINT_Y]
     return {
         "episodes": len(rows),
         "success_total": sum(r["success"] for r in rows),
         "held_out": {"n": len(held), "success": sum(r["success"] for r in held)},
         "in_band": {"n": len(inb), "success": sum(r["success"] for r in inb)},
+        "lower_half": {"n": len(lower), "success": sum(r["success"] for r in lower)},
     }
 
 
@@ -58,10 +66,20 @@ def main():
     verdict = {
         "prereg": "dagger/PREREG_shadow_ablation_r2.md",
         "per_run": results,
+        "grid_note": (
+            "prereg described the grid as 6 held-out / 6 in-band; the fixed grid "
+            "actually spans y=-0.16..+0.03 continuously with 5 poses inside the "
+            "strict collection band (y<-0.08). Primary readout uses the strict "
+            "band; the midpoint split (7/5) is reported as a robustness check."
+        ),
         "E2": {
-            "primary_readout": "held-out-band success (6 poses)",
+            "primary_readout": "strict held-out-band success (5 poses, y<-0.08)",
             "corrections_held_out": f'{corr["held_out"]["success"]}/{corr["held_out"]["n"]}',
             "clean_held_out": f'{clean["held_out"]["success"]}/{clean["held_out"]["n"]}',
+            "robustness_lower_half": {
+                "corrections": f'{corr["lower_half"]["success"]}/{corr["lower_half"]["n"]}',
+                "clean": f'{clean["lower_half"]["success"]}/{clean["lower_half"]["n"]}',
+            },
             "corrections_all": f'{corr["success_total"]}/{corr["episodes"]}',
             "clean_all": f'{clean["success_total"]}/{clean["episodes"]}',
             "frames_added": {"corrections": 2265, "clean": 2272},
